@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crypto Tycoon - WebApp</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Roboto, sans-serif; background: #0b0f19; color: #fff; margin: 0; padding: 12px; text-align: center; -webkit-user-select: none; user-select: none; }
+        .box { background: #151d30; border-radius: 16px; padding: 15px; margin-bottom: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.4); border: 1px solid #1e2942; }
+        .balance { font-size: 30px; font-weight: 800; color: #10b981; margin: 5px 0; }
+        .pincome { font-size: 13px; color: #38bdf8; font-weight: bold; }
+        
+        /* Вкладки */
+        .tabs { display: flex; gap: 8px; margin-bottom: 15px; }
+        .tab-btn { flex: 1; background: #151d30; border: 1px solid #1e2942; color: #94a3b8; padding: 12px 5px; border-radius: 12px; font-weight: bold; font-size: 13px; cursor: pointer; }
+        .tab-btn.active { background: #2563eb; color: #fff; border-color: #3b82f6; }
+        .panel { display: none; }
+        .panel.active { display: block; }
+
+        /* КЛІКЕР ТАП */
+        .click-area { margin: 30px auto; position: relative; width: 160px; height: 160px; }
+        .coin-btn { width: 100%; height: 100%; background: radial-gradient(circle, #f59e0b 0%, #d97706 100%); border-radius: 50%; border: 6px solid #fef08a; font-size: 70px; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 0 20px rgba(245, 158, 11, 0.5); transition: transform 0.05s; }
+        .coin-btn:active { transform: scale(0.92); }
+        .progress-bar { background: #1e2942; border-radius: 10px; height: 12px; width: 80%; margin: 10px auto; overflow: hidden; }
+        .progress-fill { background: #f59e0b; height: 100%; width: 100%; transition: width 0.1s; }
+
+        /* СПИСОК БІЗНЕСІВ */
+        .card { background: #151d30; border-radius: 12px; padding: 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #1e2942; text-align: left; }
+        .card-info h4 { margin: 0 0 4px 0; font-size: 15px; }
+        .card-info p { margin: 0; font-size: 12px; color: #94a3b8; }
+        .buy-btn { background: #10b981; color: #fff; border: none; padding: 8px 12px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 13px; }
+        .buy-btn:disabled { background: #334155; color: #64748b; }
+
+        /* БІРЖА */
+        .chart-box { font-size: 14px; padding: 15px; background: #090d16; border-radius: 10px; margin-bottom: 15px; border: 1px dashed #334155; }
+        .trade-btns { display: flex; gap: 10px; }
+        .btn-buy { background: #10b981; flex: 1; }
+        .btn-sell { background: #ef4444; flex: 1; }
+        .action-btn { border: none; padding: 12px; border-radius: 10px; color:#fff; font-weight: bold; font-size: 15px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div class="box">
+        <div style="font-size: 12px; color: #94a3b8; text-transform: uppercase;">Капітал Магната</div>
+        <div class="balance" id="balance">0.00 $</div>
+        <div class="pincome" id="pincome">💼 Пасивний дохід: +0.00 $/сек</div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('farm')">🪙 Майнінг</button>
+        <button class="tab-btn" onclick="switchTab('biz')">🏢 Бізнес</button>
+        <button class="tab-btn" onclick="switchTab('trade')">📈 Біржа</button>
+    </div>
+
+    <div id="tab-farm" class="panel active">
+        <div class="click-area">
+            <div class="coin-btn" onclick="tapCoin(event)">⚡</div>
+        </div>
+        <div id="energy-text" style="font-size: 14px; color: #94a3b8;">Енергія: 500 / 500</div>
+        <div class="progress-bar"><div class="progress-fill" id="energy-bar"></div></div>
+    </div>
+
+    <div id="tab-biz" class="panel">
+        <div id="biz-list"></div>
+    </div>
+
+    <div id="tab-trade" class="panel">
+        <div class="box">
+            <h3>Крипто-Трейдинг</h3>
+            <div class="chart-box">
+                <div>Монета: **💵 Telegram Сoin (TGC)**</div>
+                <div style="font-size: 24px; font-weight: bold; margin: 10px 0;" id="crypto-price">Курс: 1.00 $</div>
+                <div id="crypto-trend" style="color: #10b981;">📈 Стабільний</div>
+            </div>
+            <div style="margin-bottom: 15px; font-size: 14px; color: #94a3b8;" id="user-crypto">У вас в гаманці: 0 TGC</div>
+            <div class="trade-btns">
+                <button class="action-btn btn-buy" onclick="tradeCrypto('buy')">Купити 1 TGC</button>
+                <button class="action-btn btn-sell" onclick="tradeCrypto('sell')">Продати все</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+
+    // Стан гри (динамічний)
+    let state = {
+        money: 0.00,
+        passiveIncome: 0.00,
+        energy: 500,
+        maxEnergy: 500,
+        cryptoOwned: 0,
+        cryptoPrice: 10.00
+    };
+
+    // Список бізнесів для прокачування
+    let businesses = [
+        { id: 0, name: "Відеокарта RTX 4090", cost: 50, income: 0.5, count: 0 },
+        { id: 1, name: "Асік майнер в гаражі", cost: 300, income: 4.0, count: 0 },
+        { id: 2, name: "Підпільний дата-центр", cost: 2000, income: 35.0, count: 0 },
+        { id: 3, name: "Офіс крипто-фонду", cost: 15000, income: 300.0, count: 0 },
+        { id: 4, name: "Своя IT Корпорація", cost: 100000, income: 2500.0, count: 0 }
+    ];
+
+    function switchTab(name) {
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('tab-' + name).classList.add('active');
+        event.currentTarget.classList.add('active');
+        if(name === 'biz') renderBusinesses();
+    }
+
+    // ЛОГІКА ТАПАННЯ
+    function tapCoin(e) {
+        if (state.energy <= 0) return;
+        state.energy--;
+        state.money += 1.00; // 1 долар за клік
+        updateUI();
+    }
+
+    // Створення карток бізнесу
+    function renderBusinesses() {
+        const container = document.getElementById('biz-list');
+        container.innerHTML = '';
+        businesses.forEach(b => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.innerHTML = `
+                <div class="card-info">
+                    <h4>${b.name} (${b.count} шт.)</h4>
+                    <p>Ціна: ${b.cost.toFixed(2)} $ | Дохід: +${b.income}/сек</p>
+                </div>
+                <button class="buy-btn" ${state.money < b.cost ? 'disabled' : ''} onclick="buyBiz(${b.id})">Купити</button>
+            `;
+            container.appendChild(card);
+        });
+    }
+
+    function buyBiz(id) {
+        const b = businesses[id];
+        if (state.money >= b.cost) {
+            state.money -= b.cost;
+            b.count++;
+            state.passiveIncome += b.income;
+            b.cost *= 1.3; // Наступна покупка дорожча на 30%
+            renderBusinesses();
+            updateUI();
+        }
+    }
+
+    // СИМУЛЯЦІЯ КРИПТОБІРЖІ (Зміна курсу кожні 4 секунди)
+    setInterval(() => {
+        let change = (Math.random() * 4 - 2); // Випадкове коливання від -2 до +2
+        state.cryptoPrice = Math.max(1.00, state.cryptoPrice + change);
+        
+        const trendEl = document.getElementById('crypto-trend');
+        if(change >= 0) {
+            trendEl.innerText = "📈 Зростає";
+            trendEl.style.color = "#10b981";
+        } else {
+            trendEl.innerText = "📉 Падає";
+            trendEl.style.color = "#ef4444";
+        }
+        document.getElementById('crypto-price').innerText = `Курс: ${state.cryptoPrice.toFixed(2)} $`;
+    }, 4000);
+
+    function tradeCrypto(action) {
+        if(action === 'buy' && state.money >= state.cryptoPrice) {
+            state.money -= state.cryptoPrice;
+            state.cryptoOwned++;
+        } else if(action === 'sell' && state.cryptoOwned > 0) {
+            state.money += state.cryptoOwned * state.cryptoPrice;
+            state.cryptoOwned = 0;
+        }
+        updateUI();
+    }
+
+    // ТАЙМЕРИ: Нарахування пасивного доходу та відновлення енергії (щосекунди)
+    setInterval(() => {
+        state.money += state.passiveIncome;
+        if(state.energy < state.maxEnergy) state.energy = Math.min(state.maxEnergy, state.energy + 2);
+        updateUI();
+    }, 1000);
+
+    // Щоразу при закритті/орієнтовній зміні шлемо фінальний результат у бот для збереження рекорду
+    setInterval(() => {
+        tg.sendData(JSON.stringify({ money: state.money, income: state.passiveIncome }));
+    }, 15000);
+
+    function updateUI() {
+        document.getElementById('balance').innerText = state.money.toFixed(2) + " $";
+        document.getElementById('pincome').innerText = `💼 Пасивний дохід: +${state.passiveIncome.toFixed(2)} $/сек`;
+        document.getElementById('energy-text').innerText = `Енергія: ${state.energy} / ${state.maxEnergy}`;
+        document.getElementById('energy-bar').style.width = (state.energy / state.maxEnergy * 100) + '%';
+        document.getElementById('user-crypto').innerText = `У вас в гаманці: ${state.cryptoOwned} TGC`;
+    }
+</script>
+</body>
+</html>
